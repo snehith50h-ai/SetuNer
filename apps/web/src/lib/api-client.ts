@@ -1,4 +1,13 @@
-export const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8008/api/v1";
+const configuredApiUrl = process.env.NEXT_PUBLIC_API_URL?.trim() || "";
+
+// Vercel hosts the Next.js frontend, while the FastAPI service is optional.
+// Treat a production build without an API origin as an intentional demo build
+// instead of repeatedly attempting to reach the user's localhost.
+export const API_BASE_URL = configuredApiUrl || "http://127.0.0.1:8008/api/v1";
+export const API_CONFIGURED = Boolean(configuredApiUrl);
+export const DEMO_MODE =
+  process.env.NEXT_PUBLIC_DEMO_MODE === "true" ||
+  (process.env.NODE_ENV === "production" && !API_CONFIGURED);
 
 export class ApiError extends Error {
   status: number;
@@ -25,6 +34,15 @@ export async function apiClient<T>(
   endpoint: string,
   options: ApiClientOptions = {}
 ): Promise<T> {
+  if (DEMO_MODE && !API_CONFIGURED) {
+    throw new ApiError(
+      "SETU-ROUTE is running in demo mode without a connected operations API.",
+      503,
+      null,
+      true,
+    );
+  }
+
   const { timeoutMs = 15000, retries = 2, ...fetchOptions } = options;
   const token = typeof window !== "undefined" ? localStorage.getItem("neroute_token") : null;
 

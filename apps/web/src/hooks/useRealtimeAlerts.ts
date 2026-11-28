@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, useCallback } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { apiClient, API_BASE_URL } from "@/lib/api-client";
+import { apiClient, API_BASE_URL, API_CONFIGURED, DEMO_MODE } from "@/lib/api-client";
 import { useToast } from "@/components/ui/ToastProvider";
 import { Alert } from "@/types";
 
@@ -87,6 +87,10 @@ export function useRealtimeAlerts() {
   // Setup WebSocket connection to /ws/alerts
   const connectWebSocket = useCallback(() => {
     if (typeof window === "undefined") return;
+    if (DEMO_MODE && !API_CONFIGURED) {
+      setIsConnected(false);
+      return;
+    }
 
     // Derive WS URL from API_BASE_URL
     let wsUrl: string;
@@ -154,6 +158,10 @@ export function useRealtimeAlerts() {
   }, [addToast, queryClient, soundEnabled]);
 
   useEffect(() => {
+    if (DEMO_MODE && !API_CONFIGURED) {
+      setIsConnected(false);
+      return;
+    }
     connectWebSocket();
 
     // Heartbeat ping every 25s

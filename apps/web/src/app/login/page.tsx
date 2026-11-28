@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMutation } from "@tanstack/react-query";
 import { ArrowRight, ArrowLeft, ArrowRight as ArrowRightIcon, Lock, Mail, Shield, User, MapPin } from "lucide-react";
-import { apiClient } from "@/lib/api-client";
+import { apiClient, DEMO_MODE } from "@/lib/api-client";
 import { useAuthStore } from "@/stores/authStore";
 
 const DEMO_ROLES = [
@@ -27,6 +27,19 @@ const STATES = [
   "SIKKIM"
 ];
 
+const createDemoSession = (email: string) => {
+  const role = DEMO_ROLES.find((r) => r.email === email)?.role || "SUPER_ADMIN";
+  return {
+    user: {
+      id: "usr_mock_123",
+      email,
+      full_name: email.split("@")[0],
+      role,
+    },
+    access_token: "mock-jwt-token-for-demo-env",
+  };
+};
+
 export default function LoginPage() {
   const router = useRouter();
   const setAuth = useAuthStore((s) => s.setAuth);
@@ -37,29 +50,30 @@ export default function LoginPage() {
 
   const loginMutation = useMutation({
     mutationFn: async () => {
-      // Mock login for demo environment if API URL is not set or defaults to localhost
+      // Use the local demo session when the deployment has no API origin.
       const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1";
-      if (!process.env.NEXT_PUBLIC_API_URL || apiUrl.includes("127.0.0.1") || apiUrl.includes("localhost")) {
+      const localApi = apiUrl.includes("127.0.0.1") || apiUrl.includes("localhost");
+      if (DEMO_MODE || !process.env.NEXT_PUBLIC_API_URL || localApi) {
         await new Promise((resolve) => setTimeout(resolve, 800)); // Simulate network delay
-        const role = DEMO_ROLES.find(r => r.email === email)?.role || "SUPER_ADMIN";
-        
-        // Mock successful response
-        return {
-          user: {
-            id: "usr_mock_123",
-            email: email,
-            full_name: email.split('@')[0],
-            role: role,
-          },
-          access_token: "mock-jwt-token-for-demo-env"
-        };
+        return createDemoSession(email);
       }
 
-      // Real API request
-      return apiClient<any>("/auth/login", {
-        method: "POST",
-        body: JSON.stringify({ email, password }),
-      });
+      try {
+        return await apiClient<any>("/auth/login", {
+          method: "POST",
+          timeoutMs: 8000,
+          body: JSON.stringify({ email, password }),
+        });
+      } catch (error: any) {
+        // A preview should remain usable when a separately hosted API is cold,
+        // sleeping, or temporarily unavailable. Preserve real auth failures.
+        const canUseDemoFallback = process.env.NEXT_PUBLIC_DEMO_FALLBACK !== "false";
+        const isTransient = error?.isNetworkError || error?.status === 408 || error?.status >= 500;
+        if (canUseDemoFallback && isTransient) {
+          return createDemoSession(email);
+        }
+        throw error;
+      }
     },
     onSuccess: (data) => {
       setAuth(data.user, data.access_token);

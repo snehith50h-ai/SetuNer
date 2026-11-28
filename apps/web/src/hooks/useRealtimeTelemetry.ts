@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, useCallback } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { API_BASE_URL } from "@/lib/api-client";
+import { API_BASE_URL, API_CONFIGURED, DEMO_MODE } from "@/lib/api-client";
 import { useConnectionStore } from "@/lib/connection-store";
 import { useAuthStore } from "@/stores/authStore";
 import { useToast } from "@/components/ui/ToastProvider";
@@ -46,6 +46,10 @@ export function useRealtimeTelemetry() {
 
   const connect = useCallback(() => {
     if (typeof window === "undefined") return;
+    if (DEMO_MODE && !API_CONFIGURED) {
+      setWsConnected(false);
+      return;
+    }
     const { isAuthenticated } = useAuthStore.getState();
     if (!isAuthenticated) return;
 
@@ -146,6 +150,10 @@ export function useRealtimeTelemetry() {
   }, [addToast, queryClient, recordTelemetryEvent, setWsConnected, soundEnabled]);
 
   useEffect(() => {
+    if (DEMO_MODE && !API_CONFIGURED) {
+      setWsConnected(false);
+      return;
+    }
     connect();
 
     const pingInterval = setInterval(() => {
